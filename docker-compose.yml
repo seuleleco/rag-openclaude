@@ -1,0 +1,54 @@
+services:
+  rag:
+    build: .
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
+      GITHUB_LOGIN: ${GITHUB_LOGIN}
+      BASE_URL: ${BASE_URL}
+      FASTMCP_HOME: /data
+    expose:
+      - "8000"
+    volumes:
+      - rag_data:/data
+    depends_on:
+      ollama-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "/bin/ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 5s
+    restart: unless-stopped
+
+  ollama-init:
+    image: ollama/ollama:latest
+    command: ["pull", "${EMBEDDING_MODEL:-bge-m3}"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  ngrok:
+    image: ngrok/ngrok:3-alpine
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
+    command: ["http", "rag:8000", "--url", "https://${NGROK_DOMAIN}"]
+    depends_on:
+      - rag
+    restart: unless-stopped
+
+volumes:
+  rag_data:
+  ollama_data:
